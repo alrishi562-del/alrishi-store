@@ -90,6 +90,7 @@ body{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .pn{font-size:14px;font-weight:700;line-height:1.35;min-height:38px}
 .us{display:flex;flex-wrap:wrap;gap:5px}
 .u{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:14px;padding:4px 9px;font-size:12px}
+.u.x{opacity:.55;text-decoration:line-through}
 .u.on{background:var(--pr);border-color:var(--pr);color:#fff}
 .pp{font-size:17px;font-weight:800}.pp small{font-size:11px;font-weight:500;color:var(--mu)}
 .add{border-radius:14px;font-weight:700}
@@ -184,8 +185,8 @@ const keyOf=k=>Object.keys(GI).find(x=>GI[x]==k);
 window.fav=k=>{const n=keyOf(k);if(n==null)return;let l=FV.g();l=l.includes(n)?l.filter(x=>x!=n):[...l,n];LS.s("fav",l);if($("grid"))$("grid").innerHTML=gridH();if(PDK!==null)pdRender()};
 window.setFav=()=>{cat="❤️";sub="الكل";render()};
 const grp=l=>{const m=new Map();l.forEach(p=>{const k=p.g||"#"+p.id;if(!m.has(k))m.set(k,{t:p.g||p.n,k:gk(k),v:[]});m.get(k).v.push(p)});m.forEach(g=>g.v.sort((a,b)=>(a.o||0)-(b.o||0)));return [...m.values()]};
-const selP=g=>g.v.find(x=>x.id==sel[g.k])||g.v[0];
-const card=g=>{const p=selP(g),f=g.v[0];return `<div class="p${so(p)?" sold":""}"><div class="img" data-s="${esc(f.s||"")}" onclick="openP(${g.k})"><button class="fv" onclick="event.stopPropagation();fav(${g.k})">${FV.has(keyOf(g.k))?"❤️":"🤍"}</button>${so(p)?`<span class="so">نفذت الكمية</span>`:""}${f.img?`<img class="ph" src="${f.img}" alt="">`:`<span class="em">${f.e||"🛍️"}</span>`}${p.old>p.p?`<span class="off" dir="ltr">-${Math.round((p.old-p.p)/p.old*100)}%</span>`:""}</div><div class="pb"><div class="pn" onclick="openP(${g.k})">${esc(g.t)}</div>${g.v.length>1?`<div class="us">${g.v.map(x=>`<button class="u${x.id==p.id?" on":""}" onclick="pickU(${g.k},${x.id})">${esc(x.u||"")}</button>`).join("")}</div>`:(p.u?`<div class="sub">${esc(p.u)}</div>`:"")}<div class="pp">${p.old>p.p?`<s class="was">${fm(p.old)}</s> `:""}${fm(p.p)} <small>${cur()}</small></div>${so(p)?`<button class="add" disabled>نفذت الكمية</button>`:`${stk(p)<=10?`<div class="lowst">باقي ${stk(p)} فقط</div>`:""}<button class="add" onclick="add(${p.id})">＋ أضف للسلة</button>`}</div></div>`};
+const selP=g=>g.v.find(x=>x.id==sel[g.k])||g.v.find(x=>!so(x))||g.v[0];
+const card=g=>{const p=selP(g),f=g.v[0];return `<div class="p${so(p)?" sold":""}"><div class="img" data-s="${esc(f.s||"")}" onclick="openP(${g.k})"><button class="fv" onclick="event.stopPropagation();fav(${g.k})">${FV.has(keyOf(g.k))?"❤️":"🤍"}</button>${so(p)?`<span class="so">نفذت الكمية</span>`:""}${f.img?`<img class="ph" src="${f.img}" alt="">`:`<span class="em">${f.e||"🛍️"}</span>`}${p.old>p.p?`<span class="off" dir="ltr">-${Math.round((p.old-p.p)/p.old*100)}%</span>`:""}</div><div class="pb"><div class="pn" onclick="openP(${g.k})">${esc(g.t)}</div>${g.v.length>1?`<div class="us">${g.v.map(x=>`<button class="u${x.id==p.id?" on":""}${so(x)?" x":""}" onclick="pickU(${g.k},${x.id})">${esc(x.u||"")}</button>`).join("")}</div>`:(p.u?`<div class="sub">${esc(p.u)}</div>`:"")}<div class="pp">${p.old>p.p?`<s class="was">${fm(p.old)}</s> `:""}${fm(p.p)} <small>${cur()}</small></div>${so(p)?`<button class="add" disabled>نفذت الكمية</button>`:`${stk(p)<=10?`<div class="lowst">باقي ${stk(p)} فقط</div>`:""}<button class="add" onclick="add(${p.id})">＋ أضف للسلة</button>`}</div></div>`};
 const pickU=(k,id)=>{sel[k]=id;if($("grid"))$("grid").innerHTML=gridH();if($("offs"))$("offs").innerHTML=offsH();if(PDK!==null)pdRender()};
 const hkey=s=>{let h=5381;for(const c of String(s))h=((h<<5)+h+c.codePointAt(0))>>>0;return h.toString(36)};
 const BIGI={};
@@ -214,7 +215,7 @@ function pdRender(){
   v.innerHTML=`<div class="pdh"><button class="pdb" onclick="backP()">‹ رجوع</button><span>تفاصيل المنتج</span></div>
    <div class="pdi" onclick="zimg(this)">${(BIGI[curKey()]||f.img)?`<img src="${BIGI[curKey()]||f.img}" alt="">`:`<span class="em">${f.e||"🛍️"}</span>`}${disc?`<span class="off" dir="ltr">-${disc}%</span>`:""}</div>
    <div class="pdc"><h2>${esc(g.t)}</h2><div class="pdact"><button class="chip" onclick="fav(${PDK})">${FV.has(curKey())?"❤️ في المفضلة":"🤍 أضف للمفضلة"}</button><button class="chip" onclick="shareP()">🔗 مشاركة</button></div><div class="pdm">${esc(f.c||"")}${f.s?" › "+esc(f.s):""}</div>
-    ${g.v.length>1?`<div class="us" style="margin:10px 0">${g.v.map(x=>`<button class="u${x.id==p.id?" on":""}" onclick="pdU(${x.id})">${esc(x.u||"")}</button>`).join("")}</div>`:(p.u?`<div class="pdm">الوحدة: ${esc(p.u)}</div>`:"")}
+    ${g.v.length>1?`<div class="us" style="margin:10px 0">${g.v.map(x=>`<button class="u${x.id==p.id?" on":""}${so(x)?" x":""}" onclick="pdU(${x.id})">${esc(x.u||"")}</button>`).join("")}</div>`:(p.u?`<div class="pdm">الوحدة: ${esc(p.u)}</div>`:"")}
     <div class="pdp">${p.old>p.p?`<s class="was">${fm(p.old)}</s> `:""}${fm(p.p)} <small>${cur()}</small></div>
     ${f.d?`<div class="pdd">${esc(f.d).replace(/\n/g,"<br>")}</div>`:""}
     ${so(p)?`<div class="soldb">نفذت الكمية حالياً</div><button class="add pda" disabled>نفذت الكمية</button>`:`${stk(p)<=10?`<div class="lowst" style="margin:8px 0">باقي ${stk(p)} فقط</div>`:""}<div class="qty"><button onclick="pdQ(-1)">−</button><b>${PDQ}</b><button onclick="pdQ(1)">＋</button><span class="pdt">${fm(p.p*PDQ)} ${cur()}</span></div>
