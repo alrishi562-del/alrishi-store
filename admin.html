@@ -239,7 +239,7 @@ function catH(){
     <div class="row" style="margin-top:6px"><input id="ns${i}" placeholder="قسم فرعي جديد" style="flex:1"><button class="btn s sm" onclick="subAdd(${i})">+ فرعي</button></div></div>`).join("")+
   `<div class="row"><input id="nc_n" placeholder="اسم قسم جديد" style="flex:1"><button class="btn" onclick="catAdd()">+ إضافة قسم</button></div>`;
 }
-const reCat=()=>setTimeout(()=>{const l=$("catlist");if(l)l.innerHTML=catH();const c=$("np_c");if(c){c.innerHTML=(C.cats||[]).map(x=>`<option>${esc(x)}</option>`).join("");npc()}reList()},0);
+const reCat=()=>setTimeout(()=>{const l=$("catlist");if(l)l.innerHTML=catH();const c=$("np_c");if(c){c.innerHTML=(C.cats||[]).map(x=>`<option>${esc(x)}</option>`).join("");npc()}const w=$("wp_c");if(w){w.innerHTML=(C.cats||[]).map(x=>`<option>${esc(x)}</option>`).join("");wpc()}reList()},0);
 window.catAdd=()=>{const v=$("nc_n").value.trim();if(!v)return;if((C.cats||[]).includes(v))return alert("القسم موجود");C.cats.push(v);C.subs=C.subs||{};C.subs[v]=[];touch();reCat()};
 window.catRen=(i,v)=>{v=v.trim();const o=C.cats[i];if(!v||v==o)return reCat();if(C.cats.includes(v)){alert("الاسم مستخدم");return reCat()}
   C.cats[i]=v;C.subs[v]=C.subs[o]||[];delete C.subs[o];C.products.forEach(p=>{if(p.c==o)p.c=v});touch();reCat()};
@@ -259,6 +259,14 @@ function prodH(){
     <div><label>القسم الفرعي</label><select id="np_s"></select></div></div>
     <div class="row"><div><label>الوحدة</label><input id="np_u" placeholder="كرتون / حبة"></div><div><label>السعر</label><input id="np_p" type="number" inputmode="numeric"></div></div>
     <div class="row"><button class="btn" onclick="addp()">إضافة</button></div></div>
+    <div class="box"><h2>⚖️ منتج بالوزن (بهارات، مكسرات…)</h2>
+    <div class="hint">اكتب سعر الكيلو واختر الأوزان التي تبيعها، وتُنشأ كل الأوزان تلقائياً بأسعارها، ويُخصم المخزون بالجرام.</div>
+    <label>الاسم</label><input id="wp_n" placeholder="مثال: كمون / لوز / زبيب">
+    <div class="row"><div><label>القسم</label><select id="wp_c" onchange="wpc()">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select></div><div><label>القسم الفرعي</label><select id="wp_s"></select></div></div>
+    <div class="row"><div><label>سعر الكيلو</label><input id="wp_p" type="number" inputmode="numeric" oninput="wpv()"></div><div><label>المتوفر بالكيلو (اختياري)</label><input id="wp_q" type="number" inputmode="decimal" placeholder="مثال: 10"></div></div>
+    <label>الأوزان التي تبيعها</label><div class="row" id="wp_z" style="flex-wrap:wrap;gap:10px">${WSZ.map(z=>`<label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" class="wz" value="${z[1]}" ${z[2]?"checked":""} onchange="wpv()"> ${z[0]}</label>`).join("")}</div>
+    <div class="hint" id="wp_v"></div>
+    <div class="row"><button class="btn" onclick="addw()">إضافة منتج بالوزن</button></div></div>
     <div id="list">${listH()}</div>`;
 }
 const pfTxt=p=>{const c=+CO[p.id];if(!c)return "أدخل سعر الشراء";const d=p.p-c,pc=Math.round(d/c*1000)/10;return (d>=0?"ربح ":"خسارة ")+fm(Math.abs(d))+" ("+pc+"%)"};
@@ -346,6 +354,23 @@ window.addv=k=>{
   C.products.push({id,n:g+" ("+u+")",p:pr,c:f.c,s:f.s,e:f.e,g,u,o:0});
   if(IM["#"+f.id]){IM[g]=IM["#"+f.id];delete IM["#"+f.id]}
   touch();reList();
+};
+
+/* ---------- منتج بالوزن ---------- */
+const WSZ=[["50 جم",50,0],["100 جم",100,0],["200 جم",200,0],["ربع كيلو",250,1],["نصف كيلو",500,1],["¾ كيلو",750,0],["كيلو",1000,1]];
+const wPrice=(pk,g)=>Math.max(5,Math.round(pk*g/1000/5)*5);
+window.wpc=()=>{const c=$("wp_c").value,sl=(C.subs||{})[c]||[];$("wp_s").innerHTML='<option value=""></option>'+sl.map(x=>`<option>${esc(x)}</option>`).join("")};
+window.wpv=()=>{const pk=+$("wp_p").value,e=$("wp_v");if(!e)return;if(!pk){e.textContent="";return}
+  e.textContent=[...document.querySelectorAll(".wz:checked")].map(c=>{const z=WSZ.find(x=>x[1]==c.value);return z[0]+" = "+fm(wPrice(pk,z[1]))}).join(" | ")+"  (يمكنك تعديل كل سعر بعد الإضافة)"};
+window.addw=()=>{
+  const n=$("wp_n").value.trim(),pk=+$("wp_p").value,zs=[...document.querySelectorAll(".wz:checked")].map(c=>+c.value).sort((a,b)=>a-b);
+  if(!n||!pk)return alert("اكتب الاسم وسعر الكيلو");
+  if(!zs.length)return alert("اختر وزناً واحداً على الأقل");
+  if(C.products.some(x=>(x.g||x.n)==n)&&!confirm("يوجد منتج بنفس الاسم، سيُضاف إليه. تكمل؟"))return;
+  const c=$("wp_c").value,sb=$("wp_s").value,kg=$("wp_q").value===""?null:Math.round(+$("wp_q").value*1000);
+  let id=Math.max(0,...C.products.map(x=>x.id))+1;
+  zs.forEach((g,i)=>{const z=WSZ.find(x=>x[1]==g);C.products.push({id:id++,n:n+" ("+z[0]+")",p:wPrice(pk,g),c,s:sb,e:"🛍️",g:n,u:z[0],f:g,o:i,...(kg!=null?{gq:kg}:{})})});
+  touch();q=n;tab="p";render();
 };
 window.addp=()=>{
   const n=$("np_n").value.trim(),u=$("np_u").value.trim()||"حبة",p=+$("np_p").value;
@@ -715,7 +740,7 @@ function render(){
     <div class="hint" style="margin-top:10px">موظف جديد؟ اضغط «حساب جديد» بنفس الإيميل اللي أضافه لك المالك، ثم أكّد بريدك.</div></div>`;
     return;
   }
-  const top=`<div class="top"><b>إدارة أسواق الريشي <small style="font-weight:400;font-size:10px;color:#888">نسخة 21-11 ب</small></b><span><span class="msg">${esc(U.email)}</span> <button class="btn s sm" onclick="chpw()">🔑</button> <button class="btn d" onclick="logout()">خروج</button></span></div>`;
+  const top=`<div class="top"><b>إدارة أسواق الريشي <small style="font-weight:400;font-size:10px;color:#888">نسخة 23-11 أ</small></b><span><span class="msg">${esc(U.email)}</span> <button class="btn s sm" onclick="chpw()">🔑</button> <button class="btn d" onclick="logout()">خروج</button></span></div>`;
   if(role=="unverified"){a.innerHTML=top+`<div class="box"><h2>📧 أكّد بريدك الإلكتروني</h2><p>أرسلنا رابط تأكيد إلى <b dir="ltr">${esc(U.email)}</b>. افتح الرسالة (وتفقد الرسائل غير المرغوبة) واضغط على الرابط، ثم ارجع واضغط الزر.</p><div class="row"><button class="btn" onclick="chkVer()">لقد أكّدت بريدي</button><button class="btn s sm" onclick="resendVer()">إعادة إرسال</button></div>${info?`<div class="hint" style="font-size:14px">${esc(info)}</div>`:""}</div>`;return}
   if(role=="none"){a.innerHTML=top+`<div class="box"><h2>لا توجد صلاحية لهذا الحساب</h2><p>الحساب: <b dir="ltr">${esc(U.email)}</b></p><p>${roleErr?"تعذّر قراءة قائمة الموظفين ("+esc(roleErr)+"). تأكد أن قواعد Firebase الجديدة منشورة وأن بريدك مؤكَّد.":"إيميلك غير موجود في قائمة المديرين أو موظفي الطلبات. اطلب من المالك إضافته بنفس هذا الإيميل بالضبط، ثم الضغط على «حفظ الموظفين»."}</p><div class="row"><button class="btn" onclick="retryRole()">🔄 إعادة المحاولة</button></div></div>`;return}
   const canEdit=role=="owner"||role=="manager";
@@ -730,7 +755,7 @@ function render(){
   a.innerHTML=top+`<div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${tab==k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</div>`+
     (tab=="p"?prodH():tab=="s"?setH():tab=="z"?zonesH():tab=="t"?patchH():tab=="o"?ordH():tab=="r"?repH():tab=="v"?storeH():tab=="u"?staffH():banksH())+(showBar?`<div class="bar" id="bar"><span class="msg" id="bm"></span><button class="btn" id="bs" onclick="save()">💾 حفظ</button></div>`:"");
   bar();
-  if(tab=="p")npc();
+  if(tab=="p"){npc();wpc()}
   setTimeout(pollOrders,200);
 }
 render();
