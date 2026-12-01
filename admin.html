@@ -84,28 +84,35 @@ async function load(){
   const [c,s,i]=await Promise.all(["catalog","settings","images"].map(k=>getDoc(R(k))));
   if(!c.exists()||!s.exists()){needSeed=true;C=null;return}
   C=JSON.parse(c.data().json);ST=JSON.parse(s.data().json);IM=i.exists()?JSON.parse(i.data().json):{};
-  IMN=i.exists()?(+i.data().n||1):1;
-  for(let j=1;j<IMN;j++){try{const x=await getDoc(R("images_"+j));if(x.exists())Object.assign(IM,JSON.parse(x.data().json))}catch(e){}}
+  IMN=i.exists()?(+i.data().n||1):1;LSIG=i.exists()?[hsh(i.data().json)]:[];
+  for(let j=1;j<IMN;j++){try{const x=await getDoc(R("images_"+j));if(x.exists()){Object.assign(IM,JSON.parse(x.data().json));LSIG[j]=hsh(x.data().json)}}catch(e){}}
   needSeed=false;
   try{const c=await getDoc(doc(db,"private","costs"));CO=c.exists()?JSON.parse(c.data().json):{};costsOK=true}catch(e){CO={};costsOK=false}
   coDirty=false;
 }
-let IMN=1;
-async function saveImages(){
+let IMN=1,LSIG=[];
+const hsh=t=>{let h=2166136261>>>0;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h.toString(36)+"."+t.length.toString(36)};
+function imgPlan(){
   const parts=[];let cur={},sz=0;
   for(const k of Object.keys(IM)){const l=String(IM[k]).length+k.length+12;if(sz+l>600000&&Object.keys(cur).length){parts.push(cur);cur={};sz=0}cur[k]=IM[k];sz+=l}
   parts.push(cur);
-  await Promise.all(parts.map((x,i)=>setDoc(R(i?"images_"+i:"images"),{json:JSON.stringify(x),t:Date.now(),n:parts.length})));
-  for(let i=parts.length;i<IMN;i++){try{await deleteDoc(R("images_"+i))}catch(e){}}
-  IMN=parts.length;
+  const strs=parts.map(x=>JSON.stringify(x)),sigs=strs.map(hsh);
+  return {strs,sigs,iv:hsh(sigs.join("|")+"#"+strs.length)};
+}
+async function saveImages(pl){
+  const n=pl.strs.length;
+  await Promise.all(pl.strs.map((js,i)=>{if(LSIG[i]===pl.sigs[i]&&n===IMN)return null;return setDoc(R(i?"images_"+i:"images"),{json:js,t:Date.now(),n})}));
+  for(let i=n;i<IMN;i++){try{await deleteDoc(R("images_"+i))}catch(e){}}
+  IMN=n;LSIG=pl.sigs;
 }
 async function save(){
   busy=true;msg="جاري الحفظ…";bar();
   try{
+    const pl=imgPlan();
     await Promise.all([
-      setDoc(R("catalog"),{json:JSON.stringify(C),t:Date.now()}),
+      setDoc(R("catalog"),{json:JSON.stringify(C),t:Date.now(),iv:pl.iv}),
       setDoc(R("settings"),{json:JSON.stringify(ST),t:Date.now()}),
-      saveImages()]);
+      saveImages(pl)]);
     dirty=false;msg="تم الحفظ ✅ وظهر عند الزبائن";
   }catch(e){msg="تعذّر الحفظ: "+(e.code||e.message)}
   if(bigDirty.size){
@@ -480,6 +487,23 @@ setInterval(pollOrders,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)pollOrders()});
 window.pollOrders=pollOrders;
 
+
+window.imgOpt=async()=>{
+  const ks=Object.keys(IM);if(!ks.length)return bkMsg2("لا توجد صور");
+  if(!confirm("سيتم تصغير صور القوائم لتفتح أسرع عند الزبائن (صور صفحة المنتج الكبيرة لا تتأثر). تكمل؟"))return;
+  let done=0,saved=0;
+  for(const k of ks){
+    const src=IM[k];
+    try{await new Promise(ok=>{const im=new Image();im.onload=()=>{const m=Math.max(im.width,im.height),sc=Math.min(1,260/m);
+      if(sc<1||src.length>14000){const c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+        const u=c.toDataURL("image/jpeg",.7);if(u.length<src.length){saved+=src.length-u.length;IM[k]=u}}
+      ok()};im.onerror=()=>ok();im.src=src});}catch(e){}
+    done++;bkMsg2("جاري التحسين… "+done+"/"+ks.length);
+  }
+  touch();bkMsg2("✅ تم التحسين وتوفير "+Math.round(saved/1024)+" ك.ب. اضغط 💾 حفظ ليظهر عند الزبائن.");
+};
+const bkMsg2=t=>{const e=document.getElementById("iom");if(e)e.textContent=t};
+
 /* ---------- النسخ الاحتياطي ---------- */
 const bkMsg=t=>{const e=document.getElementById("bkm");if(e)e.textContent=t};
 window.bkDown=async()=>{
@@ -526,7 +550,8 @@ function setH(){
    <div class="row"><input value="${esc(b.s||"")}" placeholder="النص الصغير" onchange="setbn(${i},'s',this.value)"><input class="sm" style="width:70px" value="${esc(b.e||"")}" placeholder="🏷️" onchange="setbn(${i},'e',this.value)"></div>
    <div class="row"><select onchange="setbn(${i},'c',this.value)">${colors.map(([n,v])=>`<option value="${v}" ${v==b.c?"selected":""}>${n}</option>`).join("")}</select><button class="btn d sm" onclick="delbn(${i})">حذف</button></div></div>`).join("")}
   <div class="row"><button class="btn s sm" onclick="addbn()">+ بنر</button></div></div>
-  <div class="box"><h2>🛟 نسخة احتياطية</h2><div class="hint">ينزّل ملفاً فيه المنتجات والأسعار والصور والإعدادات وأسعار الشراء والطلبات. احتفظ به في جوالك وجيميل. الاستعادة تعيد المنتجات والإعدادات فقط ولا تلمس الطلبات.</div><div class="row"><button class="btn" onclick="bkDown()">⬇️ تنزيل نسخة احتياطية</button></div><div class="row"><label class="btn s" style="margin:0;display:inline-block">⬆️ استعادة من نسخة<input type="file" accept=".json,application/json" style="display:none" onchange="bkRestore(this)"></label></div><div class="hint" id="bkm"></div></div>`;
+  <div class="box"><h2>🛟 نسخة احتياطية</h2><div class="hint">ينزّل ملفاً فيه المنتجات والأسعار والصور والإعدادات وأسعار الشراء والطلبات. احتفظ به في جوالك وجيميل. الاستعادة تعيد المنتجات والإعدادات فقط ولا تلمس الطلبات.</div><div class="row"><button class="btn" onclick="bkDown()">⬇️ تنزيل نسخة احتياطية</button></div><div class="row"><label class="btn s" style="margin:0;display:inline-block">⬆️ استعادة من نسخة<input type="file" accept=".json,application/json" style="display:none" onchange="bkRestore(this)"></label></div><div class="hint" id="bkm"></div></div>
+  <div class="box"><h2>⚡ تسريع الصور</h2><div class="hint">يصغّر صور القوائم لتظهر أسرع عند الزبائن (خصوصاً مع النت الضعيف). افعله مرة واحدة بعد رفع صور كثيرة، ثم اضغط 💾 حفظ.</div><div class="row"><button class="btn" onclick="imgOpt()">⚡ تحسين الصور</button></div><div class="hint" id="iom"></div></div>`;
 }
 window.setbn=(i,k,v)=>{ST.banners[i][k]=v;touch()};
 const bnDone=i=>mk=>{ST.banners[i].img=mk(960,540).toDataURL("image/jpeg",.72);if((ST.banners[i].t||"").trim()=="عرض جديد")ST.banners[i].t="";touch();render()};
@@ -655,7 +680,7 @@ window.setSt=async(col,id,v)=>{
       else if(!want&&has){L=applyStock(o,1);delete C.ded[key]}
       if(L){
         const ks=Object.keys(C.ded||{});if(ks.length>600)ks.slice(0,ks.length-600).forEach(k=>delete C.ded[k]);
-        try{await setDoc(R("catalog"),{json:JSON.stringify(C),t:Date.now()});
+        try{await setDoc(R("catalog"),{json:JSON.stringify(C),t:Date.now(),iv:imgPlan().iv});
           stkNote=(want?"📦 خُصمت الكمية من المخزون":"↩️ أُعيدت الكمية للمخزون")+(L.length?":<br>"+L.map(esc).join("<br>"):" (لا توجد أصناف بمخزون محدد)")}
         catch(e){stkNote="⚠️ تغيّرت الحالة لكن تعذّر تحديث المخزون: "+esc(e.code||e.message)}
       }}
@@ -740,7 +765,7 @@ function render(){
     <div class="hint" style="margin-top:10px">موظف جديد؟ اضغط «حساب جديد» بنفس الإيميل اللي أضافه لك المالك، ثم أكّد بريدك.</div></div>`;
     return;
   }
-  const top=`<div class="top"><b>إدارة أسواق الريشي <small style="font-weight:400;font-size:10px;color:#888">نسخة 23-11 أ</small></b><span><span class="msg">${esc(U.email)}</span> <button class="btn s sm" onclick="chpw()">🔑</button> <button class="btn d" onclick="logout()">خروج</button></span></div>`;
+  const top=`<div class="top"><b>إدارة أسواق الريشي <small style="font-weight:400;font-size:10px;color:#888">نسخة 1-12 أ</small></b><span><span class="msg">${esc(U.email)}</span> <button class="btn s sm" onclick="chpw()">🔑</button> <button class="btn d" onclick="logout()">خروج</button></span></div>`;
   if(role=="unverified"){a.innerHTML=top+`<div class="box"><h2>📧 أكّد بريدك الإلكتروني</h2><p>أرسلنا رابط تأكيد إلى <b dir="ltr">${esc(U.email)}</b>. افتح الرسالة (وتفقد الرسائل غير المرغوبة) واضغط على الرابط، ثم ارجع واضغط الزر.</p><div class="row"><button class="btn" onclick="chkVer()">لقد أكّدت بريدي</button><button class="btn s sm" onclick="resendVer()">إعادة إرسال</button></div>${info?`<div class="hint" style="font-size:14px">${esc(info)}</div>`:""}</div>`;return}
   if(role=="none"){a.innerHTML=top+`<div class="box"><h2>لا توجد صلاحية لهذا الحساب</h2><p>الحساب: <b dir="ltr">${esc(U.email)}</b></p><p>${roleErr?"تعذّر قراءة قائمة الموظفين ("+esc(roleErr)+"). تأكد أن قواعد Firebase الجديدة منشورة وأن بريدك مؤكَّد.":"إيميلك غير موجود في قائمة المديرين أو موظفي الطلبات. اطلب من المالك إضافته بنفس هذا الإيميل بالضبط، ثم الضغط على «حفظ الموظفين»."}</p><div class="row"><button class="btn" onclick="retryRole()">🔄 إعادة المحاولة</button></div></div>`;return}
   const canEdit=role=="owner"||role=="manager";
