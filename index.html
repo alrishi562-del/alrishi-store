@@ -577,7 +577,7 @@ async function loadRemote(){
   const [cd,sd]=await Promise.all([gd("catalog"),gd("settings")]);
   if(!cd||!sd)return;
   const c=JSON.parse(cd.json),s=JSON.parse(sd.json);if(!okData(c,s))return;
-  const iv=cd.iv||null,cached=(old&&old.im)||{},same=!!(iv&&old&&old.iv===iv&&old.im);
+  const iv=cd.iv||null,cached=(old&&old.im)||{},same=!!(iv&&old&&old.iv===iv&&old.im&&Object.keys(old.im).length>0);
   applyData(c,s,cached,true);                         // المنتجات تظهر فوراً (والصور المحفوظة سابقاً)
   OFF.set({c,s,im:cached,iv:same?iv:(old&&old.iv)||null,t:Date.now()});
   if(same)return;                                     // الصور لم تتغير: لا تحميل
